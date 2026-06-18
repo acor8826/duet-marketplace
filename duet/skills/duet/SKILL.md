@@ -42,6 +42,13 @@ mobile chat — anywhere you can call the connector tools.
    WorkProduct: GPT's `score_of_candidate`, `critique_items` (each with a
    `severity`), and a `counter_draft`. (If it returns `status: "tool_request"`
    instead of `final`, GPT asked for a tool — see "Tool requests" below.)
+   - **Attach the documents the task is about.** If the work depends on specific
+     files (repo files, attachments, or co-work vault items), don't make GPT critique
+     a paraphrase — pass the real source. Use `documents` (a list of
+     `{name, content, source?}`) for text you already have, and/or
+     `available_documents` (a list of `{name, description?, source?}`) to advertise a
+     catalog GPT can pull from on demand via `request_document`. Extract text from
+     binary formats (PDF/DOCX) before sending. Document content is sent to GPT/OpenAI.
 4. **Check acceptance** (see rule below). If accepted → go to verify.
 5. **Revise as Opus.** Otherwise, produce `cand-(n+1)` that resolves every open
    blocker/major/moderate item; re-score yourself. Loop back to step 3 with the
@@ -65,13 +72,25 @@ score ≥ threshold−1 (stable); AND (b) **severity gate** — zero open
 suggestions, never reasons to keep looping.
 
 ### Tool requests from GPT
-If `duet_gpt_start_turn`/`resume` returns `status: "tool_request"`, GPT asked the
-orchestrator to run a slash command (e.g. `/austlii-legal-research`). If you can
-run that command on this surface, do so and return its output via
-`duet_gpt_resume_turn(session_id, tool_use_id, tool_result)`. If you cannot (most
-chat surfaces), resume with a brief note that the tool is unavailable and that GPT
-should proceed with its own analysis. (Do the lookup yourself first and fold it
-into the spec when a task truly depends on verified external facts.)
+A `status: "tool_request"` from `duet_gpt_start_turn`/`resume` means GPT needs
+something before it can finish. Resolve it and continue with
+`duet_gpt_resume_turn(session_id, tool_use_id, tool_result)`, and keep resolving
+successive requests until the turn returns `status: "final"`. Branch on
+`payload.tool_name`:
+- **`claude_slash_command`** — GPT asked you to run a slash command (e.g.
+  `/austlii-legal-research`). Run it if you can on this surface and resume with its
+  output; if you cannot (most chat surfaces), resume with a brief note that the tool
+  is unavailable so GPT proceeds with its own analysis. (Do the lookup yourself and
+  fold it into the spec when a task truly depends on verified external facts.)
+- **`request_document`** — GPT wants the actual text of a document (its name is in
+  `payload.tool_args.name`, with optional `query`/`source_hint`). Fetch it from the
+  co-work vault / project files / uploads, extract text from binary formats, and
+  resume with a JSON string
+  `{"found":true,"name":..,"content":..,"mime":"text/plain","truncated":false}`. If
+  you can't locate it, resume with `{"found":false,"reason":"...","available":["..."]}`
+  so GPT can pick another or proceed. This is the two-way, multi-step exchange: GPT
+  may request several documents in succession (e.g. a vault file, then a referenced
+  exhibit) before delivering its critique. Document content is sent to GPT/OpenAI.
 
 ## Fallback flow — one-call `duet_run` (for non-Claude orchestrators)
 

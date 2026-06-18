@@ -29,9 +29,11 @@ This command calls connector tools `duet_gpt_start_turn` / `duet_gpt_resume_turn
    its prior-turn evaluation; if the score/critique looks identical to the previous
    round or quotes the old draft, you got a stale echo — redo with a fresh session.)
    It returns GPT's `score_of_candidate`, `critique_items` (each with `severity`),
-   and a `counter_draft`. If it returns `status: "tool_request"`, GPT asked for a
-   slash command: run it if you can on this surface and reply via
-   `duet_gpt_resume_turn`, else resume noting the tool is unavailable.
+   and a `counter_draft`. **Attach the documents the task is about** so GPT critiques
+   the real source, not a paraphrase: pass `documents` = `[{name, content, source?}]`
+   (full text you have) and/or `available_documents` = `[{name, description?, source?}]`
+   (a catalog GPT can pull from via `request_document`). If it returns
+   `status: "tool_request"`, see "Tool requests from GPT" below.
 4. **Check acceptance.** Accepted iff BOTH: (a) score gate — both sides ≥ threshold
    (default 95) this round, OR a stable 3-round rolling average ≥ threshold with
    each ≥ threshold−1; AND (b) severity gate — zero open `blocker`/`major`/`moderate`
@@ -47,6 +49,18 @@ This command calls connector tools `duet_gpt_start_turn` / `duet_gpt_resume_turn
    verifier verdict, and any `minor`/`nit` items as ranked suggestions (offer to
    apply selected ones — do not auto-iterate). On cap-hit with open blockers or a
    verifier FAIL, present the best candidate + open blockers and ask how to proceed.
+
+## Tool requests from GPT
+`status: "tool_request"` means GPT needs something first: resolve it and resume via
+`duet_gpt_resume_turn(session_id, tool_use_id, tool_result)`, repeating until the turn
+returns `status: "final"`. Branch on `payload.tool_name`:
+- **`claude_slash_command`** — run the slash command if available on this surface and
+  resume with its output; else resume noting it's unavailable.
+- **`request_document`** — fetch the named document (`payload.tool_args.name`) from the
+  co-work vault / project files / uploads (extract text from PDF/DOCX) and resume with a
+  JSON string `{"found":true,"name":..,"content":..,"truncated":false}` (or
+  `{"found":false,"available":[...]}`). GPT may request several in succession — a
+  two-way, multi-step exchange. Document content is sent to GPT/OpenAI.
 
 ## Notes
 - Do external lookups yourself and fold them into the spec when a task depends on
