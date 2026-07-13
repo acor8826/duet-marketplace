@@ -1,6 +1,6 @@
 # duet-marketplace
 
-Claude plugin marketplace for **duet** — two-model consensus collaboration between Claude Opus 4.8 and OpenAI GPT-5.5 via the duet-bridge MCP connector.
+Claude plugin marketplace for **duet** — two-model consensus collaboration between Claude Fable 5 and OpenAI GPT-5.6 via the duet-bridge MCP connector.
 
 Add in claude.ai or Claude Code:
 - claude.ai: Customize -> Plugins -> Add marketplace -> `acor8826/duet-marketplace`, then install **duet**.

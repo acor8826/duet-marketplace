@@ -1,6 +1,6 @@
 ---
 name: duet
-description: Two-model consensus collaboration between Claude Opus 4.8 and OpenAI GPT-5.5. Use when the user wants stronger-than-single-model assurance on a deliverable — phrases like "/duet", "run duet", "consensus loop", "iterate with GPT", "have GPT critique this", "second-opinion this", "two-model review", or "get GPT to score this against the rubric". Works on every Claude surface (web, desktop, mobile chat, cowork) via the duet-bridge connector: YOU (the assistant) play the Opus side and call the GPT bridge for the cross-vendor critique, so no extra API credits are needed beyond your own session.
+description: Two-model consensus collaboration between Claude Fable 5 and OpenAI GPT-5.6. Use when the user wants stronger-than-single-model assurance on a deliverable — phrases like "/duet", "run duet", "consensus loop", "iterate with GPT", "have GPT critique this", "second-opinion this", "two-model review", or "get GPT to score this against the rubric". Works on every Claude surface (web, desktop, mobile chat, cowork) via the duet-bridge connector: YOU (the assistant) play the Opus side and call the GPT bridge for the cross-vendor critique, so no extra API credits are needed beyond your own session.
 metadata:
   version: 2.0.0
   portable: true
@@ -8,8 +8,8 @@ metadata:
 
 # duet — portable two-model consensus
 
-This skill gets a deliverable to two-model consensus quality: **Claude Opus 4.8**
-(you, the assistant running this skill) and **OpenAI GPT-5.5** (reached through the
+This skill gets a deliverable to two-model consensus quality: **Claude Fable 5**
+(you, the assistant running this skill) and **OpenAI GPT-5.6** (reached through the
 duet-bridge connector) draft, critique, score, and counter-draft against a shared
 rubric until both accept the same candidate, after which an independent verifier
 signs off.
@@ -91,6 +91,21 @@ successive requests until the turn returns `status: "final"`. Branch on
   so GPT can pick another or proceed. This is the two-way, multi-step exchange: GPT
   may request several documents in succession (e.g. a vault file, then a referenced
   exhibit) before delivering its critique. Document content is sent to GPT/OpenAI.
+
+### Large documents & the time budget
+The GPT critique runs inside one tool call, and the MCP client caps tool calls at
+**~180s**. A big PUSH (large `candidate` + many/large `documents`) critiques everything in
+one long call and can hit that cap; the bridge bounds the work and, if a call still outruns
+the budget, returns `status:"error"` with `payload.error == "gpt_timeout"` (`retriable:true`)
+**inside the window** rather than hanging.
+- **Prefer PULL for large/many docs.** Advertise them via `available_documents` and let GPT
+  fetch what it needs with `request_document` — that splits the work into several short calls,
+  each its own round-trip inside the window — instead of pushing everything in one long call.
+- **On a `gpt_timeout` error, retry once**: re-send a tightly condensed `candidate` with an
+  explicit request for a *concise* critique, and/or move large `documents` into
+  `available_documents` so GPT pulls them. That reliably returns inside the window.
+- Pushed docs are bounded by a cumulative size budget; any over-budget ones are dropped with
+  a `[N document(s) omitted …]` marker and can still be pulled via `request_document`.
 
 ## Fallback flow — one-call `duet_run` (for non-Claude orchestrators)
 
